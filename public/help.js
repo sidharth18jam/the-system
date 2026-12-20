@@ -170,7 +170,30 @@ const HELP = {
         ideology card.</li>
         <li><b>They stack.</b> Refusing one ideology completely can unlock three elites at once.</li>
       </ul>
-      <p>Tap ⓘ on any elite for its power. "show catalogue" lists all 13.</p>`,
+      <p><b>What they give you.</b> Each elite is one bonus power, in four families:</p>
+      <ul>
+        <li><b>Money:</b> Fixer (policy answers pay double), Enforcer (take 1 from whoever answers a
+        policy question), Oracle (remove one of your voters for any 3 resources).</li>
+        <li><b>Board control:</b> Insurgent (move 4 of your voters to neighbouring zones), Strongman
+        (a rival's voter you gerrymander becomes yours), Operator (keep voters in reserve, drop them
+        later), Benefactor (gift a rival 2, seat a Market card free).</li>
+        <li><b>Information and dirty tricks:</b> Organizer (see rivals' conspiracies), Informant
+        (rivals who play conspiracies lose a voter), Agitator (cheaper conspiracies), Spinner (aim a
+        Headline at a rival).</li>
+        <li><b>Others' success:</b> Backer (a voter for you whenever the rivals you back buy big).
+        <b>Maverick</b> borrows one of the action powers once per turn.</li>
+      </ul>
+      <p><b>How to use them.</b> Your active elites appear in gold in the Elites panel.</p>
+      <ul>
+        <li><b>Always on</b> elites (Fixer, Agitator, Enforcer, Organizer, Informant, Strongman) need
+        nothing from you. They work by themselves.</li>
+        <li><b>Once per turn</b> elites (Benefactor, Spinner, Oracle, Insurgent, Maverick) put a button
+        on their gold card during your turn. Press it and follow the prompts on the card.</li>
+        <li><b>Operator</b> adds a 🗄 Hold in reserve button to the Market; <b>Backer</b> asks you to
+        pick the rivals you back.</li>
+      </ul>
+      <p>Tap ⓘ on any elite for its full power and step-by-step use. "show catalogue" lists all 13.
+      The host can switch elites off in the lobby for a simpler game.</p>`,
   },
   trade: {
     see: ['coalition', 'conspiracies'],

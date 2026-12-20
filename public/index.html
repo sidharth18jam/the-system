@@ -89,8 +89,14 @@
           <option value="hiddenObjectives">Hidden Objectives</option>
         </select>
       </div>
+      <label id="elites-row" class="open-row hidden">
+        <input type="checkbox" id="elites-check" checked />
+        <span><b>Play with Elites</b> <button type="button" class="info-btn" data-info="elites" aria-label="Explain elites">i</button><br /><small>Elites are bonus powers that switch on by themselves when a player's manifesto hits a set mix of ideology cards (for example 3 Mogul + 3 Icon and no Believer). Turn off for a simpler first game.</small></span>
+      </label>
+      <p id="elites-note" class="open-note hidden"></p>
       <button id="btn-start" class="primary hidden">Start Game</button>
       <p id="lobby-wait" class="tagline">Waiting for host to start…</p>
+      <button id="btn-lobby-leave" class="link-btn leave-link">Leave room</button>
       <button class="howto-btn" data-walkthrough>First game? <b>How to play</b> while you wait</button>
       <a class="credit" href="https://www.shasnthegame.com/" target="_blank" rel="noopener">
         <span class="credit-stamp">Unofficial<br>fan game</span>
@@ -306,6 +312,7 @@
         <div id="results"></div>
         <div id="reckoning" class="hidden"></div>
         <button id="btn-again" class="primary hidden">Play Again</button>
+        <button id="btn-over-leave">Leave room</button>
       </div>
     </div>
 
@@ -346,6 +353,23 @@
     </div>
   </div>
   <!-- Chat: table talk for everyone + a private line to each player. Lobby and in-game. -->
+<!-- Game menu: leave, or (host) call the election early -->
+  <div id="modal-menu" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="modal-box">
+      <button id="menu-close" class="modal-close" aria-label="Close">✕</button>
+      <h3 id="menu-title">Game menu</h3>
+      <div id="menu-call" class="menu-option hidden">
+        <p><b>Call the election</b><br /><small>Ends the game for everyone now. Each zone's majority holder scores its votes, exactly as the board stands. Uncaptured zones score nothing.</small></p>
+        <button id="btn-call-election" class="primary">Call the election</button>
+      </div>
+      <div class="menu-option">
+        <p><b>Leave game</b><br /><small>You forfeit and can't come back. Your voters stay on the board, your turns are skipped, and you can't win. If only one player is left, the game ends.</small></p>
+        <button id="btn-game-leave">Leave game</button>
+      </div>
+    </div>
+  </div>
+
+  <button id="btn-game-menu" class="hidden" aria-label="Game menu: leave or end the game" title="Leave or end the game">☰</button>
   <button id="chat-fab" class="hidden" aria-label="Open chat" aria-controls="chat-panel" aria-expanded="false">💬<span id="chat-badge" class="hidden"></span></button>
   <aside id="chat-panel" class="hidden" role="dialog" aria-label="Chat">
     <div class="chat-head">

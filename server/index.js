@@ -189,6 +189,7 @@ function lobbyState(room) {
     code: room.code,
     started: !!room.game,
     open: !!room.open,
+    elites: !room.noElites,
     players: [...room.players.values()].map((p) => ({
       id: p.pid,
       name: p.name,
@@ -225,6 +226,14 @@ function deliverChat(room, msg) {
 }
 
 function broadcast(room) {
+  // Whatever the game is waiting on from someone who left gets resolved for them.
+  if (room.game) {
+    try {
+      room.game.settleForfeits();
+    } catch (e) {
+      console.error('settleForfeits failed:', e && e.stack ? e.stack : e);
+    }
+  }
   if (room.game && room.game.phase === 'GAME_OVER' && !room.game.statsFinished) {
     room.game.statsFinished = true; // stored on the game, so a restart can't count it twice
     stats.bump('gamesFinished');
@@ -288,14 +297,8 @@ function armTimers(room) {
     wantKey = `place:${g.auctionPlacement.card.id}:${g.turnCounter}`;
     action = () => {
       // Auto-seat into the winner's best available zone (most of their pegs, then room).
-      const winnerId = g.auctionPlacement.winnerId;
-      const best = g.zones
-        .filter((z) => g.emptyNormalIndices(z).length > 0)
-        .sort((a, b) => g.pegCount(b, winnerId) - g.pegCount(a, winnerId))[0];
-      if (best) {
-        g.addLog('⏲ Placement timed out — the bloc is auto-seated.');
-        g.placeAuctionWin(winnerId, best.id, false);
-      }
+      g.addLog('⏲ Placement timed out — the bloc is auto-seated.');
+      g.autoPlaceAuctionWin();
     };
   }
   if (wantKey === room.timerKey) return; // already armed for this exact wait
@@ -505,7 +508,7 @@ io.on('connection', (socket) => {
     if (myRoom.players.size === 2) mode = 'twoPlayer';
     const infos = [...myRoom.players.values()].map((p) => ({ id: p.pid, name: p.name }));
     try {
-      myRoom.game = new SystemGame(infos, Math.random, mode);
+      myRoom.game = new SystemGame(infos, Math.random, mode, { elites: !myRoom.noElites });
     } catch (e) {
       return fail(e.message);
     }
@@ -522,6 +525,14 @@ io.on('connection', (socket) => {
       myRoom.openCounted = true;
       stats.bump('tablesOpened');
     }
+    broadcast(myRoom);
+  });
+
+  // Host switches the elite system on or off for the next game.
+  on('setElites', (payload) => {
+    if (!myRoom || myToken !== myRoom.hostToken) return fail('Only the host can change this');
+    if (myRoom.game) return fail('The game has already started');
+    myRoom.noElites = payload.on === false;
     broadcast(myRoom);
   });
 
@@ -664,6 +675,45 @@ io.on('connection', (socket) => {
     } catch (e) {
       reply({ ok: false, error: e.message });
     }
+  });
+
+  // Host ends the game early; the board is scored as it stands.
+  on('callElection', () => {
+    if (!myRoom || myToken !== myRoom.hostToken) return fail('Only the host can call the election');
+    if (!myRoom.game || myRoom.game.phase === 'GAME_OVER') return fail('No game in progress');
+    const p = myPlayer();
+    myRoom.game.callElection(p ? p.name : 'The host');
+    broadcast(myRoom);
+  });
+
+  // Give up this seat for good. In the lobby the seat frees at once; mid-game the player
+  // forfeits (turns skipped, pegs stay). The host role passes to the next player.
+  on('leaveRoom', (_payload, ack) => {
+    const reply = ack || (() => {});
+    if (!myRoom || !myToken) return reply({ ok: true });
+    const room = myRoom;
+    const token = myToken;
+    const p = room.players.get(token);
+    myRoom = null;
+    myToken = null;
+    socket.leave(room.code);
+    if (!p) return reply({ ok: true });
+    if (room.game) room.game.forfeit(p.pid);
+    room.players.delete(token);
+    if (room.players.size === 0) {
+      clearTimeout(room.timer);
+      rooms.delete(room.code);
+      if (room.game && room.game.phase !== 'GAME_OVER') stats.bump('gamesAbandoned');
+      else if (!room.game) stats.bump('lobbiesAbandoned');
+      persist();
+      return reply({ ok: true });
+    }
+    if (token === room.hostToken) {
+      const next = [...room.players.values()];
+      room.hostToken = (next.find((q) => q.connected) || next[0]).token;
+    }
+    reply({ ok: true });
+    broadcast(room);
   });
 
   on('playAgain', () => {
