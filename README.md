@@ -136,6 +136,8 @@ flowchart LR
 | 🔗 | **Easy to join:** a 4-letter room code, a scannable invite QR, and a share link. |
 | 🔄 | **You keep your seat:** reconnects automatically after a dropped connection, a locked screen or a closed tab. Lobby seats are held for 90 seconds. |
 | 🔔 | **Notifications:** your turn, offers to you, conspiracies aimed at you and private messages show up as alert cards, count up in the tab title while you're away, and can trigger an opt-in system notification. |
+| 🚪 | **Leave or wrap up any time:** the ☰ button lets anyone leave (mid-game you forfeit: your turns are skipped and your voters stay on the board), and lets the host **call the election** to score the board as it stands. |
+| ⭐ | **Elites optional:** the host can switch Elites off in the lobby for a simpler first game. |
 | ⏱️ | **Nobody can stall the table:** reactions, auctions and setup steps time out and resolve automatically if a player goes quiet. |
 
 ### 📖 Learning the game

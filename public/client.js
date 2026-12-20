@@ -118,6 +118,8 @@ function show(screen) {
   if (screen !== 'screen-game') $('coach').classList.add('hidden');
   const outside = screen === 'screen-home' || screen === 'screen-tables';
   $('chat-fab').classList.toggle('hidden', outside);
+  $('btn-game-menu').classList.toggle('hidden', screen !== 'screen-game');
+  if (screen !== 'screen-game') $('modal-menu').classList.add('hidden');
   if (outside) closeChat();
 }
 function toast(msg) {
@@ -314,66 +316,79 @@ const ELITE_INFO = {
     kind: 'Always on',
     power: 'Your policy answers pay double resources.',
     why: 'Pure economy: every turn funds more buying. Strongest when you get it early.',
+    use: 'Nothing to press. Answer policy questions as usual; the doubled payout is automatic.',
   },
   operator: {
     kind: 'Always on',
     power: 'When buying a voter card you may hold its voters in reserve instead of placing them, for as long as you like. Place them later on your turn.',
     why: 'Rivals can’t see where you’ll strike. Drop a bloc in at the exact moment a zone tips.',
+    use: 'On your turn, pick a Market card and press 🗄 Hold in reserve instead of a zone. Later, on your turn, press 🪑 Seat returned voters and click a zone.',
   },
   benefactor: {
     kind: 'Once per turn',
     power: 'Give a rival 2 resources, then take one Market card’s voters into a zone for free.',
     why: 'A 2-resource gift for a 3–5 resource card. The rival gains a little; you gain a lot.',
+    use: 'On your turn (action phase), use the controls on this card: choose a rival to gift 2 resources, pick a Market card, then click a zone to seat its voters free.',
   },
   backer: {
     kind: 'Always on',
     power: 'Pick one or two rivals to back. Each time one of them buys a 3-voter card, you get 1 voter in reserve (place it by your next turn).',
     why: 'You profit from rivals doing well, so trade generously with the ones you back.',
+    use: 'On your turn, tap one or two rival names on this card and press Back. After that it pays out automatically; reserve voters are seated with 🪑 Seat returned voters.',
   },
   agitator: {
     kind: 'Always on',
     power: 'Conspiracies cost 2 less, up to twice per turn.',
     why: 'Makes conspiracies cheaper than voter cards. Built for a sabotage-heavy game.',
+    use: 'Nothing to press. Buy and play conspiracies as usual; the discount is applied for you.',
   },
   spinner: {
     kind: 'Once per turn',
     power: 'Pay 3 to draw a Headline and aim it at a rival’s strongest zone.',
     why: 'Headlines are mostly bad news. You pick who gets them.',
+    use: 'On your turn (action phase), pick a rival on this card and press 🗞 Plant headline. 3 resources are paid from your biggest piles.',
   },
   organizer: {
     kind: 'Always on',
     power: 'See every rival’s conspiracy cards.',
     why: 'No surprises. You know who can hurt you, and whether they’re bluffing in trades.',
+    use: 'Nothing to press. Rivals\' conspiracy cards show up in your Conspiracies panel.',
   },
   informant: {
     kind: 'Always on',
     power: 'When a rival plays a conspiracy, one of their unprotected voters is removed. After a full round with no conspiracies, you get 2 voters in reserve (place them by your next turn).',
     why: 'Punishes dirty play and pays you when the table stays clean. Either way you gain.',
+    use: 'Nothing to press. Punishments fire when rivals play conspiracies; reserve voters are seated with 🪑 Seat returned voters on your turn.',
   },
   oracle: {
     kind: 'Once per turn',
     power: 'Remove one of your own voters from the board and take any 3 resources.',
     why: 'Turns a wasted voter (in a zone you can’t win) into the exact resources you need.',
+    use: 'On your turn (action phase), press 🙏 Sacrifice a voter on this card, click one of your voters on the board, choose 3 resources, then confirm.',
   },
   insurgent: {
     kind: 'Once per turn',
     power: 'Move up to 4 of your own voters (not majority or Volatile Area voters) each into a neighbouring zone. Works alongside gerrymandering.',
     why: 'Mobility without needing a majority first. Pull scattered voters together to finish a capture.',
+    use: 'On your turn (action or gerrymander phase), press 🥷 Redeploy voters, then click a voter and a neighbouring zone, up to 4 times, and press Send.',
   },
   enforcer: {
     kind: 'Always on',
     power: 'Whenever another player answers a policy question, you take 1 from their largest resource pile.',
     why: 'Steady income on everyone else’s turn, and it slows the leaders most.',
+    use: 'Nothing to press. You collect automatically whenever a rival answers a policy question.',
   },
   strongman: {
     kind: 'Always on',
     power: 'When you gerrymander a rival’s voter into another zone, it becomes yours.',
     why: 'Every gerrymander move becomes a two-voter swing. Pairs well with holding many majorities.',
+    use: 'Nothing to press. Gerrymander as usual; a rival\'s voter you move switches to your colour.',
   },
   maverick: {
     kind: 'Once per turn',
     power: 'Borrow the power of the Benefactor, Spinner, Oracle or Insurgent for one use.',
     why: 'Flexibility over depth. It expires once any ideology reaches 3 — by your 9th answer at the latest.',
+    use: 'On your turn, press one of the Borrow buttons on this card, then use that power\'s controls as if you were that elite.',
   },
 };
 
@@ -401,6 +416,7 @@ function helpTopic(key) {
       title: e.title,
       body: `<p class="info-req">${esc(eliteReqText(e))}</p>
         <p><b>${esc(info.kind)}:</b> ${esc(info.power)}</p>
+        <p><b>How to use it:</b> ${esc(info.use)}</p>
         <p><b>Why go for it:</b> ${esc(info.why)}</p>
         ${warn}${status}
         <p class="info-flavour">${esc(e.text)}</p>`,
@@ -941,6 +957,47 @@ $('btn-create-open').onclick = () => {
   });
 };
 $('open-check').onchange = () => socket.emit('setOpen', { open: !!$('open-check').checked });
+$('elites-check').onchange = () => socket.emit('setElites', { on: !!$('elites-check').checked });
+
+// ---------- leaving ----------
+// Leaving gives the seat up for good, so forget it on this device too: otherwise the
+// reconnect-on-load would put us straight back in.
+function leaveRoom() {
+  socket.emit('leaveRoom', {}, () => {
+    store.del('system_token');
+    store.del('system_room');
+    myToken = null;
+    myRoomCode = null;
+    myPid = null;
+    state = null;
+    ['modal-menu', 'modal-gameover'].forEach((m) => $(m).classList.add('hidden'));
+    show('screen-home');
+    refreshTables();
+  });
+}
+$('btn-lobby-leave').onclick = () => {
+  if (confirm('Leave this room?')) leaveRoom();
+};
+$('btn-over-leave').onclick = () => leaveRoom();
+$('btn-game-menu').onclick = () => {
+  const live = state && state.phase !== 'GAME_OVER';
+  $('menu-call').classList.toggle('hidden', !(myIsHost && live));
+  $('modal-menu').classList.remove('hidden');
+};
+$('menu-close').onclick = () => $('modal-menu').classList.add('hidden');
+$('modal-menu').addEventListener('click', (ev) => {
+  if (ev.target === $('modal-menu')) $('modal-menu').classList.add('hidden');
+});
+$('btn-game-leave').onclick = () => {
+  const live = state && state.phase !== 'GAME_OVER';
+  if (live && !confirm('Leave the game? You forfeit and cannot rejoin. Your voters stay on the board.')) return;
+  leaveRoom();
+};
+$('btn-call-election').onclick = () => {
+  if (!confirm('End the game for everyone now and count the votes as the board stands?')) return;
+  $('modal-menu').classList.add('hidden');
+  socket.emit('callElection');
+};
 pollTables();
 
 socket.on('lobbyState', (lobby) => {
@@ -978,6 +1035,12 @@ socket.on('lobbyState', (lobby) => {
   $('open-row').classList.toggle('hidden', !myIsHost);
   $('open-check').checked = !!lobby.open;
   $('open-note').classList.toggle('hidden', myIsHost || !lobby.open);
+  // Elites on/off is the host's call; everyone else sees which way it is set.
+  const elitesOn = lobby.elites !== false;
+  $('elites-row').classList.toggle('hidden', !myIsHost);
+  $('elites-check').checked = elitesOn;
+  $('elites-note').classList.toggle('hidden', myIsHost);
+  $('elites-note').textContent = elitesOn ? 'Elites are on for this game.' : 'Elites are off for this game.';
   setChatRoster(lobby.players);
 });
 
@@ -1509,9 +1572,9 @@ function renderPlayers() {
       ).length;
       const voters = state.zones.reduce((n, z) => n + z.slots.filter((o) => o === p.id).length, 0);
       const cap = p.cap || state.resourceCap;
-      return `<div class="player-card border-${p.color} ${active ? 'active' : ''} ${targetable ? 'targetable' : ''}" data-target-player="${targetable ? p.id : ''}">
+      return `<div class="player-card border-${p.color} ${active ? 'active' : ''} ${targetable ? 'targetable' : ''} ${p.forfeited ? 'forfeited' : ''}" data-target-player="${targetable ? p.id : ''}">
         ${active && state.phase !== 'GAME_OVER' ? '<div class="turn-tag">▶ On the clock</div>' : ''}
-        <div class="pname">${esc(p.name)} ${p.id === myPid ? '<span class="you-tag">YOU</span>' : `<button class="dm-btn" data-dm="${p.id}" title="Private chat with ${esc(p.name)}" aria-label="Private chat with ${esc(p.name)}">💬</button>`} ${badges}</div>
+        <div class="pname">${esc(p.name)} ${p.forfeited ? '<span class="left-tag" title="Left the game: turns skipped, voters stay">LEFT</span>' : ''} ${p.id === myPid ? '<span class="you-tag">YOU</span>' : `<button class="dm-btn" data-dm="${p.id}" title="Private chat with ${esc(p.name)}" aria-label="Private chat with ${esc(p.name)}">💬</button>`} ${badges}</div>
         <div class="score-row"><span title="Constituencies held"><b>${zonesHeld}</b> zone${zonesHeld === 1 ? '' : 's'}</span> · <span title="Voters on the map"><b>${voters}</b> voter${voters === 1 ? '' : 's'}</span></div>
         <div class="res-row">
           ${RES_KEYS.map((r) => resChip(r, p.resources[r])).join('')}
@@ -2780,11 +2843,20 @@ function renderElites() {
     eliteExpanded ? 'hide catalogue' : 'show catalogue'
   }</button></div>`;
 
+  if (!active.size && !nearMiss.length && !eliteExpanded) {
+    html += `<div class="elite-use">Bonus powers that switch on by themselves when your manifesto reaches 3 cards in two ideologies and none in a third. Tap “show catalogue” to see all 13 and what they need.</div>`;
+  }
+
   // My active elites (gold), with power controls where invocable.
   for (const e of catalog.filter((c) => active.has(c.id))) {
     html += `<div class="elite-card mine">
       <div class="cons-title">👑 ${esc(e.title)} ${infoBtn('elite:' + e.id, e.title)}</div>
-      <div class="cons-text">${esc(e.text)}</div>
+      ${
+        ELITE_INFO[e.id]
+          ? `<div class="elite-power"><b>${esc(ELITE_INFO[e.id].kind)}:</b> ${esc(ELITE_INFO[e.id].power)}</div>
+      <div class="elite-use"><b>How:</b> ${esc(ELITE_INFO[e.id].use)}</div>`
+          : `<div class="cons-text">${esc(e.text)}</div>`
+      }
       ${elitePowerControls(e, my)}
     </div>`;
   }
@@ -2799,6 +2871,7 @@ function renderElites() {
         return `<div class="elite-card ${miss.length ? '' : 'eligible'}">
           <div class="cons-title">${esc(e.title)} ${infoBtn('elite:' + e.id, e.title)}</div>
           <div class="elite-req">${esc(eliteReqText(e))}</div>
+          ${ELITE_INFO[e.id] ? `<div class="elite-use">${esc(ELITE_INFO[e.id].power)}</div>` : ''}
           ${miss.length ? `<div class="cons-tag">needs ${esc(miss.join(', '))}</div>` : ''}
         </div>`;
       })
@@ -2821,7 +2894,7 @@ function elitePowerControls(e, my) {
   const canActG = isMyTurn() && (state.phase === 'ACTION' || state.phase === 'GERRYMANDER');
   const tf = state.turnFlags || {};
   if (e.power === 'backer') {
-    const opp = state.players.filter((p) => p.id !== myPid);
+    const opp = state.players.filter((p) => p.id !== myPid && !p.forfeited);
     const cur = (my.backerTargets || []).map((id) => esc(playerById(id).name)).join(', ');
     if (!canAct) return cur ? `<div class="cons-tag">Backing ${cur}</div>` : '';
     return (
@@ -2898,7 +2971,7 @@ function eliteFlowGuerilla(power) {
   return `<button class="cons-play" data-elite-start="insurgent">🥷 Redeploy voters</button>`;
 }
 function eliteFlowPhilanthrop(power) {
-  const opp = state.players.filter((p) => p.id !== myPid);
+  const opp = state.players.filter((p) => p.id !== myPid && !p.forfeited);
   if (eliteMode === 'benefactorZone') {
     return `<div class="elite-flow">Click a zone to seat the free voters… <button data-elite-cancel="1">Cancel</button></div>`;
   }
@@ -2910,7 +2983,7 @@ function eliteFlowPhilanthrop(power) {
     <button data-benef-zone="1">Choose zone →</button></div>`;
 }
 function eliteFlowPropaganda(power) {
-  const opp = state.players.filter((p) => p.id !== myPid);
+  const opp = state.players.filter((p) => p.id !== myPid && !p.forfeited);
   return `<div class="elite-flow">Pay 3, hit
     <select data-prop-to>${opp.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
     <button data-prop-go="1">🗞 Plant headline</button></div>`;
@@ -3159,7 +3232,7 @@ function renderModals() {
       .map((p) => {
         const r = objByPlayer[p.id];
         return `<div class="result-row ${state.winnerIds.includes(p.id) ? 'winner' : ''}">
-            <span>${state.winnerIds.includes(p.id) ? '👑 ' : ''}${esc(p.name)}</span>
+            <span>${state.winnerIds.includes(p.id) ? '👑 ' : ''}${esc(p.name)}${p.forfeited ? ' <small>(left)</small>' : ''}</span>
             <span>${p.score} majority voters</span>
           </div>${
             r
@@ -3316,7 +3389,7 @@ $('btn-pass').onclick = () => socket.emit('passBid');
 function tradePartners() {
   // Active player deals with anyone; bystanders can only approach the active player.
   return isMyTurn()
-    ? state.players.filter((p) => p.id !== myPid)
+    ? state.players.filter((p) => p.id !== myPid && !p.forfeited)
     : state.players.filter((p) => p.id === state.activePlayerId);
 }
 
@@ -3439,7 +3512,7 @@ function coalitionZones() {
     const mine = pegsIn(z, myPid);
     if (mine < 1) return false;
     return state.players.some(
-      (p) => p.id !== myPid && pegsIn(z, p.id) >= z.majority - Math.min(mine, z.majority - 1)
+      (p) => p.id !== myPid && !p.forfeited && pegsIn(z, p.id) >= z.majority - Math.min(mine, z.majority - 1)
     );
   });
 }
@@ -3471,7 +3544,7 @@ function syncCoalitionPartners() {
   const z = state.zones.find((x) => x.id === $('coalition-zone').value);
   if (!z) return;
   $('coalition-partner').innerHTML = state.players
-    .filter((p) => p.id !== myPid && pegsIn(z, p.id) >= 1)
+    .filter((p) => p.id !== myPid && !p.forfeited && pegsIn(z, p.id) >= 1)
     .map((p) => `<option value="${p.id}">${esc(p.name)} (${pegsIn(z, p.id)} pegs here)</option>`)
     .join('');
 }

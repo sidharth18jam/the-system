@@ -35,6 +35,7 @@ function serializeRoom(room) {
     chat: room.chat || [],
     chatSeq: room.chatSeq || 0,
     open: !!room.open,
+    noElites: !!room.noElites,
     reached2: !!room.reached2,
   });
 }
@@ -119,6 +120,7 @@ function loadState() {
         chat: r.chat || [],
         chatSeq: r.chatSeq || 0,
         open: !!r.open,
+        noElites: !!r.noElites,
         reached2: !!r.reached2,
       });
     }

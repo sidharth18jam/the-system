@@ -121,7 +121,8 @@ function cleanResourceMap(m) {
 }
 
 class SystemGame {
-  constructor(playerInfos, rng = Math.random, mode = 'standard') {
+  // options.elites === false switches the whole elite system off for this game.
+  constructor(playerInfos, rng = Math.random, mode = 'standard', options = {}) {
     if (playerInfos.length < 2 || playerInfos.length > 5) {
       throw new Error('The System supports 2-5 players');
     }
@@ -130,6 +131,7 @@ class SystemGame {
       throw new Error('2 Player mode needs exactly 2 players');
     }
     this.mode = mode;
+    this.elitesOff = options.elites === false; // host's lobby choice
     this.turfUsed = {}; // zoneId -> turnCounter of last use (homeTurfs mode, DD-24)
     this.rng = rng;
     this.log = [];
@@ -155,6 +157,7 @@ class SystemGame {
       trapsSprung: 0,
       majoritiesLost: 0,
       objective: null, // dealt below in hiddenObjectives mode; viewer-gated in serialize
+      forfeited: false, // left mid-game: turns are skipped, pegs stay on the board
       score: 0,
     }));
     if (mode === 'hiddenObjectives') {
@@ -467,6 +470,8 @@ class SystemGame {
   // ---------- policy phase ----------
 
   beginPolicyPhase() {
+    // A seat whose player left never starts a turn.
+    if (this.activePlayer.forfeited) this.turnIndex = this.nextSeatIndex(this.turnIndex);
     this.phase = 'POLICY';
     this.turnFlags = freshTurnFlags();
     this.currentCard = this.drawIdeologyCard();
@@ -694,7 +699,7 @@ class SystemGame {
   checkBoardFull() {
     if (this.finalTurnsRemaining !== null || this.phase === 'GAME_OVER') return;
     if (this.zones.every((z) => this.emptySlots(z) === 0)) {
-      this.finalTurnsRemaining = this.players.length;
+      this.finalTurnsRemaining = this.stillPlaying().length;
       this.addLog('The board is full! Every player gets one final turn.');
     }
   }
@@ -725,6 +730,7 @@ class SystemGame {
     const to = this.getPlayer(toId);
     if (!from || !to) throw new Error('Unknown player');
     if (from.id === to.id) throw new Error('Cannot trade with yourself');
+    if (to.forfeited) throw new Error(`${to.name} has left the game`);
     // Trades happen on the active player's turn: they are always one side of the deal.
     if (from.id !== this.activePlayer.id && to.id !== this.activePlayer.id) {
       throw new Error('Trades must involve the active player');
@@ -865,6 +871,7 @@ class SystemGame {
     if (!this.tradingOpen()) throw new Error('Coalitions form while trading is open');
     const from = this.getPlayer(playerId);
     const to = this.getPlayer(toId);
+    if (to && to.forfeited) throw new Error(`${to.name} has left the game`);
     // Like trades, deals happen on the active player's turn (DD-11).
     if (from && to && from.id !== this.activePlayer.id && to.id !== this.activePlayer.id) {
       throw new Error('Coalitions must involve the active player');
@@ -1441,7 +1448,7 @@ class SystemGame {
   // none at 3. Elites express passively and can activate/deactivate as manifestos change.
   activeElites(playerId) {
     const p = this.getPlayer(playerId);
-    if (!p) return [];
+    if (!p || this.elitesOff) return [];
     return ELITE_CARDS.filter((e) => {
       if (e.special === 'maverick') {
         return (
@@ -1470,6 +1477,7 @@ class SystemGame {
     }
     const to = this.getPlayer(toId);
     if (!to || to.id === p.id) throw new Error('Gift a rival, not yourself');
+    if (to.forfeited) throw new Error(`${to.name} has left the game`);
     const pay = cleanResourceMap(payment);
     if (totalResources(pay) !== 2) throw new Error('Gift exactly 2 resources');
     if (!this.canAfford(p, pay)) throw new Error('You do not hold that gift');
@@ -1973,7 +1981,7 @@ class SystemGame {
       triggeredBy,
     };
     // Debt-locked players can't bid, so they're out from the start.
-    for (const p of this.players) if (this.debtLocked(p)) this.auction.passed.add(p.id);
+    for (const p of this.players) if (this.debtLocked(p) || p.forfeited) this.auction.passed.add(p.id);
     this.phase = 'AUCTION';
     this.addLog(`🔨 Auction: a bloc of ${card.voters} voters is up for bid (up to the cap of ${RESOURCE_CAP}).`);
     this.maybeResolveAuction();
@@ -2179,8 +2187,138 @@ class SystemGame {
         return;
       }
     }
-    this.turnIndex = (this.turnIndex + 1) % this.players.length;
+    this.turnIndex = this.nextSeatIndex(this.turnIndex);
     this.beginPolicyPhase();
+  }
+
+  // The next seat after `from` that is still playing (forfeited seats are skipped).
+  nextSeatIndex(from) {
+    for (let k = 1; k <= this.players.length; k++) {
+      const i = (from + k) % this.players.length;
+      if (!this.players[i].forfeited) return i;
+    }
+    return from;
+  }
+
+  stillPlaying() {
+    return this.players.filter((p) => !p.forfeited);
+  }
+
+  // ---------- leaving and calling it early ----------
+
+  // A player walks out mid-game. Their pegs and majorities stay on the board, but they
+  // take no more turns, can't win, and anything waiting on them is resolved for them.
+  forfeit(playerId) {
+    const p = this.getPlayer(playerId);
+    if (!p) throw new Error('Unknown player');
+    if (this.phase === 'GAME_OVER' || p.forfeited) return;
+    p.forfeited = true;
+    this.addLog(`🚪 ${p.name} has left the game. Their voters stay on the board.`);
+    this.tradeOffers = this.tradeOffers.filter((o) => o.from !== playerId && o.to !== playerId);
+    this.coalitionOffers = this.coalitionOffers.filter((o) => o.from !== playerId && o.to !== playerId);
+    this.settleForfeits();
+  }
+
+  // Resolve anything the game is waiting on from a forfeited player, until it waits on
+  // someone still at the table. Safe to call after every action; a no-op when nobody left.
+  settleForfeits() {
+    if (!this.players.some((p) => p.forfeited)) return;
+    for (let guard = 0; guard < 50; guard++) {
+      if (this.phase === 'GAME_OVER') return;
+      if (this.stillPlaying().length < 2) {
+        this.addLog('Only one campaign is left standing — the election is called.');
+        this.endGame();
+        return;
+      }
+      if (!this.settleOneForfeit()) return;
+    }
+  }
+
+  // One step of settleForfeits. Returns true if it changed something.
+  settleOneForfeit() {
+    const gone = (id) => {
+      const pl = this.getPlayer(id);
+      return !!(pl && pl.forfeited);
+    };
+    switch (this.phase) {
+      case 'SETUP_PICK': {
+        const p = this.players.find((pl) => pl.forfeited && pl.startingPicksRemaining > 0);
+        if (!p) break;
+        p.startingPicksRemaining = 0;
+        if (this.players.every((pl) => pl.startingPicksRemaining === 0)) {
+          this.addLog('Starting resources chosen. The campaign begins.');
+          this.beginPolicyPhase();
+        }
+        return true;
+      }
+      case 'REACTION':
+        if (this.reactionContext && gone(this.reactionContext.victimId)) {
+          this.respondReaction(this.reactionContext.victimId, null);
+          return true;
+        }
+        break;
+      case 'AUCTION': {
+        const p = this.players.find(
+          (pl) => pl.forfeited && !this.auction.passed.has(pl.id) && pl.id !== this.auction.highBidder
+        );
+        if (p) {
+          this.passBid(p.id);
+          return true;
+        }
+        break;
+      }
+      case 'AUCTION_PLACE':
+        if (this.auctionPlacement && gone(this.auctionPlacement.winnerId)) {
+          this.autoPlaceAuctionWin();
+          return true;
+        }
+        break;
+      case 'POLICY':
+      case 'ACTION':
+      case 'GERRYMANDER':
+      case 'DISCARD':
+        if (this.activePlayer.forfeited) {
+          this.skipForfeitedTurn();
+          return true;
+        }
+        break;
+    }
+    return false;
+  }
+
+  // End the turn of a player who left during it. Whatever they had half-done stays done.
+  skipForfeitedTurn() {
+    if (this.currentCard) {
+      this.ideologyDiscard.push(this.currentCard);
+      this.currentCard = null;
+    }
+    this.discardRequired = 0;
+    this.gerryMovesLeft = 0;
+    this.phase = 'ACTION';
+    this.finishTurn();
+  }
+
+  // Seat a won auction bloc in the winner's best zone (most of their pegs, then room).
+  // Used when the winner has left or has run out of time.
+  autoPlaceAuctionWin() {
+    const winnerId = this.auctionPlacement.winnerId;
+    const best = this.zones
+      .filter((z) => this.emptyNormalIndices(z).length > 0)
+      .sort((a, b) => this.pegCount(b, winnerId) - this.pegCount(a, winnerId))[0];
+    if (best) {
+      this.placeAuctionWin(winnerId, best.id, false);
+      return;
+    }
+    this.addLog(`${this.getPlayer(winnerId).name}'s bloc has nowhere to sit — the voters disperse.`);
+    this.auctionPlacement = null;
+    this.afterAuction();
+  }
+
+  // The host stops the game early: score the board exactly as it stands.
+  callElection(byName) {
+    if (this.phase === 'GAME_OVER') throw new Error('The election is already over');
+    this.addLog(`📢 ${byName} called the election early. Votes are counted as the board stands.`);
+    this.endGame();
   }
 
   // ---------- scoring ----------
@@ -2228,8 +2366,10 @@ class SystemGame {
         );
       }
     }
-    const best = Math.max(...this.players.map((p) => p.score));
-    let leaders = this.players.filter((p) => p.score === best);
+    // A player who left can't win; their score is still shown.
+    const contenders = this.stillPlaying().length ? this.stillPlaying() : this.players;
+    const best = Math.max(...contenders.map((p) => p.score));
+    let leaders = contenders.filter((p) => p.score === best);
     if (leaders.length > 1) {
       // Tiebreak: most total pegs on the board.
       const pegTotals = (pl) =>
@@ -2343,11 +2483,14 @@ class SystemGame {
         cap: RESOURCE_CAP,
         benched: p.benched || 0,
         elites: this.activeElites(p.id), // ids currently expressing (DD-22)
+        forfeited: !!p.forfeited,
         backerTargets: p.backerTargets || [],
         score: p.score,
       })),
       // Static catalogue of every elite hybrid and its requirements (DD-22).
-      eliteCatalog: ELITE_CARDS,
+      // Empty when the host switched elites off, which hides the panel on every client.
+      eliteCatalog: this.elitesOff ? [] : ELITE_CARDS,
+      elitesOff: !!this.elitesOff,
       // Organizer (elite): an active Organizer sees every rival's conspiracy hand (DD-22).
       spyHands:
         viewer && this.hasElite(viewer.id, 'organizer')

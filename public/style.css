@@ -1189,3 +1189,25 @@ button.primary:hover { background: var(--ink-press); }
   #chat-panel { width: 100vw; border-left: 0; }
   #chat-fab { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- Leave / call the election ---------- */
+.leave-link { display: block; margin: 10px auto 0; color: var(--muted); }
+.menu-option { text-align: left; border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.menu-option p { margin: 0 0 10px; }
+.menu-option small { color: var(--muted); }
+#btn-over-leave { margin-left: 8px; }
+.player-card.forfeited { opacity: 0.55; }
+.left-tag { font-size: 0.7rem; font-weight: 700; color: var(--muted); border: 1px solid var(--line); padding: 0 4px; }
+.elite-power { font-size: 0.82rem; margin-top: 4px; }
+.elite-use { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+/* Floats above the game's pop-ups (like the chat button) so you can always get out. */
+#btn-game-menu {
+  position: fixed; right: 16px; bottom: 80px; z-index: 71;
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  font-size: 1.15rem; line-height: 1;
+  background: var(--paper); box-shadow: 3px 3px 0 var(--ink-press);
+}
+#modal-menu { z-index: 80; }
+@media (max-width: 600px), (max-height: 500px) {
+  #btn-game-menu { right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
